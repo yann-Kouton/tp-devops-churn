@@ -1,13 +1,46 @@
-# TODO (A1) : Dockerfile multi-étapes
 # ---------- Étape 1 « builder » ----------
-#  - partir de python:3.12-slim
-#  - créer un environnement virtuel /opt/venv et y installer requirements.txt
-#
+FROM python:3.12-slim AS builder
+
+WORKDIR /app
+
+# Créer un environnement virtuel /opt/venv
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+# Installer les dépendances
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+
 # ---------- Étape 2 « exécution » ----------
-#  - repartir de python:3.12-slim
-#  - créer un utilisateur non privilégié
-#  - copier /opt/venv depuis l'étape builder, l'ajouter au PATH
-#  - copier src/ et modele/ dans /app
-#  - recevoir l'argument de construction VERSION_APP et l'exposer en variable d'environnement
-#  - exposer le port 8000, ajouter un HEALTHCHECK sur /sante
-#  - lancer : uvicorn src.api:app --host 0.0.0.0 --port 8000
+FROM python:3.12-slim AS runtime
+
+WORKDIR /app
+
+# Créer un utilisateur non privilégié
+RUN useradd --no-create-home --shell /bin/bash appuser
+
+# Copier l'environnement virtuel depuis l'étape builder
+COPY --from=builder /opt/venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+# Copier le code source et le modèle
+COPY src/ ./src/
+COPY modele/ ./modele/
+
+# Recevoir l'argument de construction VERSION_APP et l'exposer en variable d'environnement
+ARG VERSION_APP=dev
+ENV VERSION_APP=${VERSION_APP}
+
+# Exposer le port 8000
+EXPOSE 8000
+
+# Healthcheck sur /sante
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD curl -f http://localhost:8000/sante || exit 1
+
+# Passer à l'utilisateur non-root
+USER appuser
+
+# Lancer l'API
+CMD ["uvicorn", "src.api:app", "--host", "0.0.0.0", "--port", "8000"]
