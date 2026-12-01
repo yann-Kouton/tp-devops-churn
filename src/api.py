@@ -34,7 +34,12 @@ class Abonne(BaseModel):
 
 @app.get("/sante")
 def sante() -> dict:
-    return {"statut": "ok", "message": "v1.1.0 (version simulée défectueuse)", "version_app": VERSION, "commit_modele": INFOS.get("commit")}
+    return {
+        "statut": "ok",
+        "message": "v1.1.0 (version simulée défectueuse)",
+        "version_app": VERSION,
+        "commit_modele": INFOS.get("commit"),
+    }
 
 
 @app.post("/predire")
