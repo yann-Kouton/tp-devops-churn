@@ -18,7 +18,7 @@ FROM python:3.12-slim AS runtime
 WORKDIR /app
 
 # Créer un utilisateur non privilégié
-RUN useradd --no-create-home --shell /bin/bash appuser
+RUN useradd --create-home --uid 10001 appuser
 
 # Copier l'environnement virtuel depuis l'étape builder
 COPY --from=builder /opt/venv /opt/venv
@@ -35,9 +35,9 @@ ENV VERSION_APP=${VERSION_APP}
 # Exposer le port 8000
 EXPOSE 8000
 
-# Healthcheck sur /sante
+# Healthcheck sur /sante (python-slim ne contient pas curl)
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD curl -f http://localhost:8000/sante || exit 1
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/sante', timeout=3)" || exit 1
 
 # Passer à l'utilisateur non-root
 USER appuser
