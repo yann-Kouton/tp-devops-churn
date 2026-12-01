@@ -31,9 +31,15 @@ jobs:
         run: |
           python src/donnees.py
           python -m src.entrainer
-      # TODO (B1) : ajouter deux étapes
-      #   - « Porte de qualité du modèle » : python src/porte_qualite.py
-      #   - « Tests automatisés » : pytest avec un rapport JUnit
+      - name: Porte de qualité du modèle
+        run: python src/porte_qualite.py
+      - name: Tests automatisés
+        run: pytest --junitxml=report.xml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-report
+          path: report.xml
+          retention-days: 30
       - uses: actions/upload-artifact@v4
         with:
           name: modele
@@ -74,10 +80,26 @@ jobs:
           build-args: VERSION_APP=${{ github.ref_name }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      # TODO (B2) : test de fumée
-      #   - lancer le conteneur churn-api:test en arrière-plan sur le port 8000
-      #   - attendre que /sante réponde (20 essais max), puis appeler /predire avec curl -f
-      #   - supprimer le conteneur
+      - name: Test de fumée
+        run: |
+          docker run -d --name smoke -p 8000:8000 churn-api:test
+          for i in $(seq 1 20); do
+            if curl -sf http://localhost:8000/sante >/dev/null; then
+              echo "Service sain"
+              break
+            fi
+            sleep 2
+            if [ $i -eq 20 ]; then
+              echo "Timeout: /sante ne répond pas"
+              docker logs smoke
+              docker rm -f smoke
+              exit 1
+            fi
+          done
+          curl -f -X POST http://localhost:8000/predire \
+            -H "Content-Type: application/json" \
+            -d '{"anciennete_mois":3,"recharge_mensuelle_fcfa":1500,"appels_service_client":5,"jours_inactifs":25,"data_go_mois":0.5,"nb_offres_souscrites":1}'
+          docker rm -f smoke
       - name: Publication sur GHCR
         uses: docker/build-push-action@v6
         with:
